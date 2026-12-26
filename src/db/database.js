@@ -23,8 +23,8 @@ function getDB() {
       ? new Database(dbPath, { syncUrl, authToken })
       : new Database(dbPath);
     if (syncUrl) { try { db.sync(); } catch (e) { console.error('DB sync failed:', e.message); } }
-    db.pragma('journal_mode = WAL');
-    db.pragma('foreign_keys = ON');
+    try { db.pragma('journal_mode = WAL'); } catch (_) { /* replica mode */ }
+    try { db.pragma('foreign_keys = ON'); } catch (_) { /* replica mode */ }
     db.exec(schema);
     for (const sql of migrations) {
       try { db.exec(sql); } catch (_) { /* column already exists */ }
