@@ -26,7 +26,7 @@ app.use(cors({
     // Allow requests with no origin (mobile apps, server-to-server, curl)
     if (!origin) return callback(null, true);
     // Allow any Cloudflare Pages preview/production subdomain
-    if (origin.endsWith('.pages.dev')) return callback(null, true);
+    if (/^https:\/\/[a-z0-9-]+\.ayasofya-bd\.pages\.dev$/i.test(origin)) return callback(null, true);
     // Allow explicitly listed origins
     if (allowedOrigins.includes(origin)) return callback(null, true);
     // Block everything else
@@ -44,7 +44,7 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(morgan('dev'));
 
-const uploadsPath = path.resolve(process.env.UPLOADS_DIR || './uploads');
+const uploadsPath = path.isAbsolute(process.env.UPLOADS_DIR || '') ? process.env.UPLOADS_DIR : path.resolve(__dirname, '..', process.env.UPLOADS_DIR || './uploads');
 app.use('/uploads', express.static(uploadsPath));
 
 getDB();
@@ -61,7 +61,6 @@ app.use('/api/blog', require('./routes/blog'));
 app.use('/api/media', require('./routes/media'));
 app.use('/api/attributes', require('./routes/attributes'));
 app.use('/api/admin-users', require('./routes/adminUsers'));
-app.use('/api/setup',      require('./routes/setup'));
 
 app.get('/api/admin/dashboard', require('./middleware/auth').adminAuth, (req, res) => {
   const db = getDB();
@@ -88,10 +87,10 @@ app.use((err, req, res, next) => {
   res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
 });
 
-app.listen(PORT, () => {
+if (require.main === module) app.listen(PORT, () => {
   console.log(`\n🚀 AYASOFYA Backend running on http://localhost:${PORT}`);
   console.log(`📦 API: http://localhost:${PORT}/api`);
-  console.log(`🔑 Admin: admin@ayasofya.com / admin123\n`);
+  console.log('🔐 Admin login: /admin/login (use your own admin account)\n');
 });
 
 module.exports = app;
