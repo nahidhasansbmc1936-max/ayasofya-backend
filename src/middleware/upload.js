@@ -25,7 +25,7 @@ function createDiskStorage(folder) {
 const memoryStorage = multer.memoryStorage();
 
 function fileFilter(req, file, cb) {
-  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
+  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
   if (allowed.includes(file.mimetype)) cb(null, true);
   else cb(new Error('Only image files are allowed'), false);
 }
