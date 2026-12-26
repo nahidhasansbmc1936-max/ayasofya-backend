@@ -26,9 +26,14 @@ function getDB() {
       : new Database(dbPath);
     try { db.pragma('journal_mode = WAL'); } catch (_) { /* replica mode */ }
     try { db.pragma('foreign_keys = ON'); } catch (_) { /* replica mode */ }
-    db.exec(schema);
+    // Remote libSQL rejects multi-statement exec and PRAGMAs: run one by one.
+    const statements = schema
+      .split(';')
+      .map((s) => s.replace(/--.*$/gm, '').trim())
+      .filter((s) => s && !/^PRAGMA/i.test(s));
+    for (const sql of statements) db.prepare(sql).run();
     for (const sql of migrations) {
-      try { db.exec(sql); } catch (_) { /* column already exists */ }
+      try { db.prepare(sql).run(); } catch (_) { /* column already exists */ }
     }
   }
   return db;
