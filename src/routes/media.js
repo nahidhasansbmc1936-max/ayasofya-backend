@@ -17,6 +17,7 @@ const { v4: uuidv4 } = require('uuid');
 const { getDB } = require('../db/database');
 const { adminAuth } = require('../middleware/auth');
 const { mediaUpload } = require('../middleware/upload');
+const { normalizeImage } = require('../utils/imageStore');
 
 // ── Serve image by ID (public — no auth needed for display) ──────────────────
 router.get('/img/:id', (req, res) => {
@@ -32,27 +33,25 @@ router.get('/img/:id', (req, res) => {
 });
 
 // ── Upload one or more images (admin only) ────────────────────────────────────
-router.post('/upload', adminAuth, mediaUpload.array('files', 20), (req, res) => {
-  const db = getDB();
-  if (!req.files?.length) return res.status(400).json({ error: 'No files uploaded' });
-
-  const { folder = 'general', alt_text } = req.body;
-  const inserted = [];
-
-  for (const file of req.files) {
-    const id      = uuidv4();
-    const b64     = file.buffer.toString('base64');
-    const url     = `/api/media/img/${id}`;   // permanent DB-served URL
-
-    db.prepare(
-      `INSERT INTO media (id, filename, original_name, mimetype, size, url, data, folder, alt_text)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(id, file.originalname, file.originalname, file.mimetype, file.size, url, b64, folder, alt_text || null);
-
-    inserted.push({ id, url, filename: file.originalname, original_name: file.originalname, size: file.size, mimetype: file.mimetype });
-  }
-
-  res.status(201).json({ message: 'Uploaded', files: inserted });
+router.post('/upload', adminAuth, mediaUpload.array('files', 20), async (req, res, next) => {
+  try {
+    const db = getDB();
+    if (!req.files?.length) return res.status(400).json({ error: 'No files uploaded' });
+    const { folder = 'general', alt_text } = req.body;
+    const inserted = [];
+    for (const file of req.files) {
+      const image = await normalizeImage(file);
+      const id = uuidv4();
+      const url = `/api/media/img/${id}`;
+      db.prepare(
+        `INSERT INTO media (id, filename, original_name, mimetype, size, url, data, folder, alt_text)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(id, image.filename, file.originalname, image.mimetype, image.buffer.length, url,
+        image.buffer.toString('base64'), folder, alt_text || null);
+      inserted.push({ id, url, filename: image.filename, original_name: file.originalname, size: image.buffer.length, mimetype: image.mimetype });
+    }
+    res.status(201).json({ message: 'Uploaded', files: inserted });
+  } catch (err) { next(err); }
 });
 
 // ── List all media (admin) ────────────────────────────────────────────────────
