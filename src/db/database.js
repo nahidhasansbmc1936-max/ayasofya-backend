@@ -1,33 +1,35 @@
-const Database = require('better-sqlite3');
+const Database = require('libsql');
 const path = require('path');
+const fs = require('fs');
 const { schema, migrations } = require('./schema');
 require('dotenv').config();
 
-const DB_PATH = process.env.DB_PATH || './ayasofya.db';
-const dbPath  = path.resolve(DB_PATH);
+const backendRoot = path.resolve(__dirname, '../..');
+const configuredPath = process.env.DB_PATH || './ayasofya.db';
+const dbPath = path.isAbsolute(configuredPath)
+  ? configuredPath
+  : path.resolve(backendRoot, configuredPath);
 
 let db;
-
 function getDB() {
   if (!db) {
-    db = new Database(dbPath);
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+    // Permanent cloud database (Turso) when configured: local file is only a
+    // replica, every write goes to the cloud primary, so orders/products/
+    // uploaded images survive Render restarts and redeploys.
+    const syncUrl = process.env.TURSO_DATABASE_URL;
+    const authToken = process.env.TURSO_AUTH_TOKEN;
+    db = syncUrl
+      ? new Database(dbPath, { syncUrl, authToken })
+      : new Database(dbPath);
+    if (syncUrl) { try { db.sync(); } catch (e) { console.error('DB sync failed:', e.message); } }
     db.pragma('journal_mode = WAL');
     db.pragma('foreign_keys = ON');
-
-    // Create all tables (IF NOT EXISTS — safe for existing DBs)
     db.exec(schema);
-
-    // Run migrations — each ALTER TABLE is idempotent via try/catch
-    // SQLite doesn't support IF NOT EXISTS on ALTER TABLE
     for (const sql of migrations) {
-      try {
-        db.exec(sql);
-      } catch (_) {
-        // Column already exists — ignore
-      }
+      try { db.exec(sql); } catch (_) { /* column already exists */ }
     }
   }
   return db;
 }
-
-module.exports = { getDB };
+module.exports = { getDB, dbPath, backendRoot };

@@ -11,22 +11,22 @@ async function seed() {
   const db = getDB();
   console.log('🌱 Seeding AYASOFYA database...');
 
-  // ─── Admin Users ────────────────────────────────────────────
-  // Migrate: if old default admin exists, deactivate it
-  const oldAdmin = db.prepare("SELECT id FROM admin_users WHERE email = 'admin@ayasofya.com'").get();
-  if (oldAdmin) {
-    db.prepare("UPDATE admin_users SET is_active = 0 WHERE email = 'admin@ayasofya.com'").run();
-  }
-
-  // IMPORTANT: Only create owner if NO admin accounts exist at all.
-  // If any admin exists (including ayasofyabrand@gmail.com), do NOT overwrite.
+  // ─── Admin Users ───────────────────────────────────────────
+  // Never ship a known/default admin password in code. On a brand-new
+  // database, create the first owner only from private environment values:
+  // ADMIN_EMAIL and ADMIN_PASSWORD (set them in Render / backend/.env).
   const anyAdmin = db.prepare("SELECT COUNT(*) as c FROM admin_users WHERE is_active = 1").get();
   if (anyAdmin.c === 0) {
-    const hash = bcrypt.hashSync('AyaOwner2024#', 12);
-    db.prepare(`INSERT INTO admin_users (id, name, email, password, role, permissions, is_active) VALUES (?,?,?,?,?,?,1)`)
-      .run(uuidv4(), 'Owner', 'ayasofyabrand@gmail.com', hash, 'super_admin', JSON.stringify(['*']));
-    console.log('✅ Owner created: ayasofyabrand@gmail.com');
-    console.log('⚠️  Change password immediately from Admin → Account & Security');
+    const adminEmail = process.env.ADMIN_EMAIL;
+    const adminPassword = process.env.ADMIN_PASSWORD;
+    if (adminEmail && adminPassword && adminPassword.length >= 12) {
+      const hash = bcrypt.hashSync(adminPassword, 12);
+      db.prepare(`INSERT INTO admin_users (id, name, email, password, role, permissions, is_active) VALUES (?,?,?,?,?,?,1)`)
+        .run(uuidv4(), process.env.ADMIN_NAME || 'Owner', adminEmail.toLowerCase(), hash, 'super_admin', JSON.stringify(['*']));
+      console.log(`✅ Owner created from ADMIN_EMAIL: ${adminEmail.toLowerCase()}`);
+    } else {
+      console.log('⚠️  No admin exists yet. Set ADMIN_EMAIL and a 12+ character ADMIN_PASSWORD, then restart.');
+    }
   } else {
     console.log(`ℹ️  ${anyAdmin.c} admin account(s) already exist — seed skipped`);
   }
@@ -36,8 +36,8 @@ async function seed() {
     ['site_name', 'AYASOFYA', 'text', 'general'],
     ['site_tagline', 'Where Style Meets Elegance', 'text', 'general'],
     ['site_email', 'ayasofyabrand@gmail.com', 'text', 'general'],
-    ['site_phone', '+880 1700-000000', 'text', 'general'],
-    ['site_whatsapp', '+8801700000000', 'text', 'general'],
+    ['site_phone', '+880 1609-026928', 'text', 'general'],
+    ['site_whatsapp', '+8801609026928', 'text', 'general'],
     ['site_address', 'Dhaka, Bangladesh', 'text', 'general'],
     ['primary_color', '#1a3a2a', 'color', 'appearance'],
     ['secondary_color', '#f5c518', 'color', 'appearance'],
@@ -54,9 +54,9 @@ async function seed() {
     ['payment_bkash', '1', 'boolean', 'payment'],
     ['payment_nagad', '1', 'boolean', 'payment'],
     ['payment_card', '0', 'boolean', 'payment'],
-    ['bkash_number', '01700-000000', 'text', 'payment'],
-    ['nagad_number', '01700-000000', 'text', 'payment'],
-    ['facebook_url', 'https://facebook.com/ayasofya', 'text', 'social'],
+    ['bkash_number', '', 'text', 'payment'],
+    ['nagad_number', '', 'text', 'payment'],
+    ['facebook_url', 'https://facebook.com/ayasofya.bd', 'text', 'social'],
     ['instagram_url', 'https://instagram.com/ayasofya', 'text', 'social'],
     ['youtube_url', 'https://youtube.com/@ayasofya', 'text', 'social'],
     ['seo_title', 'AYASOFYA - Premium Fashion & Lifestyle', 'text', 'seo'],
@@ -70,6 +70,10 @@ async function seed() {
   ];
   const insertSetting = db.prepare(`INSERT OR IGNORE INTO settings (key, value, type, group_name) VALUES (?,?,?,?)`);
   for (const s of defaultSettings) insertSetting.run(...s);
+  db.prepare("UPDATE settings SET value='+880 1609-026928' WHERE key='site_phone' AND value='+880 1700-000000'").run();
+  db.prepare("UPDATE settings SET value='+8801609026928' WHERE key='site_whatsapp' AND value='+8801700000000'").run();
+  db.prepare("UPDATE settings SET value='' WHERE key IN ('bkash_number','nagad_number') AND value='01700-000000'").run();
+  db.prepare("UPDATE settings SET value='https://facebook.com/ayasofya.bd' WHERE key='facebook_url' AND value='https://facebook.com/ayasofya'").run();
 
   // ─── Categories ─────────────────────────────────────────────
   const categories = [
