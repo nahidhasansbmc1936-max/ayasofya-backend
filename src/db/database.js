@@ -19,10 +19,11 @@ function getDB() {
     // uploaded images survive Render restarts and redeploys.
     const syncUrl = process.env.TURSO_DATABASE_URL;
     const authToken = process.env.TURSO_AUTH_TOKEN;
+    // Remote mode: every query goes to the Turso cloud primary directly,
+    // so nothing depends on Render's temporary disk.
     db = syncUrl
-      ? new Database(dbPath, { syncUrl, authToken })
+      ? new Database(syncUrl, { authToken })
       : new Database(dbPath);
-    if (syncUrl) { try { db.sync(); } catch (e) { console.error('DB sync failed:', e.message); } }
     try { db.pragma('journal_mode = WAL'); } catch (_) { /* replica mode */ }
     try { db.pragma('foreign_keys = ON'); } catch (_) { /* replica mode */ }
     db.exec(schema);
